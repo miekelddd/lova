@@ -1,0 +1,13 @@
+{
+  "name": "Lova",
+  "short_name": "Lova",
+  "description": "Application de rencontre",
+  "start_url": "./lova_final_profil.html",
+  "display": "standalone",
+  "background_color": "#8b5cf6",
+  "theme_color": "#8b5cf6",
+  "icons": [
+    { "src": "https://via.placeholder.com/192/8b5cf6/ffffff?text=L", "sizes": "192x192", "type": "image/png" },
+    { "src": "https://via.placeholder.com/512/8b5cf6/ffffff?text=L", "sizes": "512x512", "type": "image/png" }
+  ]
+}

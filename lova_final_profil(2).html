@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Lova</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#8b5cf6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; height: 100dvh; }
+    body { font-family: system-ui; background: #fff; overflow: hidden; }
+    .screen { height: 100%; display: none; flex-direction: column; }
+    .screen.active { display: flex; }
+    #auth, #setup { justify-content: center; padding: 30px 24px; background: linear-gradient(180deg, #8b5cf6, #6d28d9); color: white; overflow-y: auto; }
+    h1 { font-size: 42px; text-align: center; margin-bottom: 20px; }
+    input, textarea { width: 100%; padding: 14px; border: none; border-radius: 12px; margin: 6px 0; background: rgba(255,255,255,.15); color: white; font-size: 16px; }
+    input::placeholder, textarea::placeholder { color: rgba(255,255,255,.7); }
+    .btn { width: 100%; padding: 16px; border: none; border-radius: 12px; font-weight: 600; margin-top: 10px; }
+    .btn-w { background: white; color: #6d28d9; }
+    .btn-o { background: transparent; color: white; border: 1px solid white; }
+    .photo-box { border: 2px dashed rgba(255,255,255,.4); border-radius: 16px; padding: 20px; text-align: center; margin: 10px 0; }
+    .photo-box img { width: 100px; height: 100px; border-radius: 50%; object-fit: cover; }
+    .top-bar { display: flex; justify-content: flex-end; padding: max(10px, env(safe-area-inset-top)) 16px 10px; position: absolute; top: 0; right: 0; z-index: 10; }
+    .top-bar button { background: rgba(0,0,0,.45); color: white; border: none; width: 40px; height: 40px; border-radius: 50%; font-size: 18px; }
+    .photo { width: 100%; height: 40vh; height: 40dvh; object-fit: cover; }
+    .scroll { flex: 1; overflow-y: auto; background: white; border-radius: 20px 20px 0 0; margin-top: -20px; }
+    .info { padding: 20px 18px calc(90px + env(safe-area-inset-bottom)); }
+    .info h1 { font-size: 28px; text-align: left; margin-bottom: 8px; color: #111; }
+    .row { margin: 8px 0; font-size: 15px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    body.dark { background: #111; color: #eee; }
+    body.dark .scroll, body.dark .nav, body.dark .header, body.dark .panel { background: #1a1a1a; color: #eee; }
+    body.dark .item, body.dark .panel-i { border-color: #333; }
+    body.dark .info h1 { color: #fff; }
+    body.dark .tag { border-color: #444; }
+    body.dark input, body.dark textarea { background: #222; color: #eee; border-color: #444; }
+    .actions { position: fixed; bottom: calc(60px + env(safe-area-inset-bottom)); left: 0; right: 0; display: flex; justify-content: center; gap: 20px; }
+    .actions button { width: 60px; height: 60px; border-radius: 50%; border: none; font-size: 26px; box-shadow: 0 4px 12px rgba(0,0,0,.15); }
+    .nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: white; border-top: 1px solid #eee; padding-bottom: env(safe-area-inset-bottom); }
+    .nav button { flex: 1; padding: 10px 0; background: none; border: none; font-size: 11px; color: #888; }
+    .nav button.active { color: #8b5cf6; }
+    .nav .ic { font-size: 18px; display: block; }
+    .header { padding: max(14px, env(safe-area-inset-top)) 16px 14px; font-weight: 700; font-size: 20px; border-bottom: 1px solid #eee; }
+    .item { display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid #f0f0f0; }
+    .item img { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; margin-right: 12px; }
+    .blur { filter: blur(8px); }
+    .toast { position: fixed; top: max(60px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: #111; color: white; padding: 10px 16px; border-radius: 20px; font-size: 14px; display: none; z-index: 50; }
+    .panel { position: fixed; inset: 0; background: white; z-index: 40; display: none; flex-direction: column; }
+    .panel-h { display: flex; align-items: center; padding: max(16px, env(safe-area-inset-top)) 16px 16px; border-bottom: 1px solid #eee; }
+    .panel-h button { background: none; border: none; font-size: 24px; margin-right: 12px; }
+    .panel-i { padding: 18px 20px; border-bottom: 1px solid #f0f0f0; }
+  </style>
+</head>
+<body>
+  <div class="toast" id="toast"></div>
+
+  <div class="screen" id="auth" style="display:none">
+    <h1>Lova</h1>
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Mot de passe">
+    <button class="btn btn-w" onclick="signIn()">Se connecter</button>
+    <button class="btn btn-o" onclick="signUp()">Créer un compte</button>
+  </div>
+
+  <div class="screen" id="setup">
+    <h1>Ton profil</h1>
+    <div class="photo-box" onclick="document.getElementById('file').click()">
+      <img id="prev" src="https://via.placeholder.com/100?text=+" alt="">
+      <div style="margin-top:8px">Ajouter une photo</div>
+      <input type="file" id="file" accept="image/*" style="display:none" onchange="preview(this)">
+    </div>
+    <input id="fname" placeholder="Prénom *">
+    <input id="bdate" type="date">
+    <input id="city" placeholder="Ville">
+    <textarea id="bio" placeholder="Bio" rows="2"></textarea>
+    <button class="btn btn-w" onclick="saveProfile()">Continuer</button>
+  </div>
+
+  <div class="screen" id="app">
+    <div class="screen" id="s-disc" style="display:flex">
+      <div class="top-bar"><button onclick="openMenu()">⋯</button></div>
+      <img class="photo" id="pphoto" src="" style="touch-action:none">
+      <div class="scroll" id="cardArea"><div class="info" id="pinfo"></div></div>
+      <div class="actions">
+        <button onclick="pass()" style="background:#fff;color:#ef4444">✕</button>
+        <button onclick="like()" style="background:#8b5cf6;color:#fff">♥</button>
+      </div>
+    </div>
+    <div class="screen" id="s-likes"><div class="header">Likes reçus</div><div id="likesC" style="flex:1;overflow:auto"></div></div>
+    <div class="screen" id="s-match"><div class="header">Matches</div><div id="matchC" style="flex:1;overflow:auto"></div></div>
+    <div class="screen" id="s-msg"><div class="header">Messages</div><div id="msgC" style="flex:1;overflow:auto"></div></div>
+    <div class="screen" id="s-map">
+      <div class="header" style="display:flex;justify-content:space-between;align-items:center">
+        <button onclick="go('disc', document.querySelector('.nav button'))" style="background:none;border:none;font-size:20px">←</button>
+        <span>Carte</span>
+        <label style="font-size:13px;font-weight:normal"><input type="checkbox" id="mapToggle" checked onchange="toggleMap()"> Activé</label>
+      </div>
+      <div id="map" style="flex:1;background:#ddd"></div>
+    </div>
+    <div class="nav">
+      <button class="active" onclick="go('disc',this)"><span class="ic">🔥</span>Découvrir</button>
+      <button onclick="go('likes',this)"><span class="ic">♥</span>Likes</button>
+      <button onclick="go('match',this)"><span class="ic">✨</span>Matches</button>
+      <button onclick="go('msg',this)"><span class="ic">💬</span>Messages</button>
+      <button onclick="go('map',this)"><span class="ic">🗺️</span>Carte</button>
+    </div>
+  </div>
+
+  <div class="panel" id="menuP">
+    <div class="panel-h"><button onclick="closeMenu()">✕</button><strong>Options</strong></div>
+    <div class="panel-i" onclick="toggleDark()">Mode sombre</div>
+    <div class="panel-i" onclick="toggleAdmin()">Mode admin</div>
+    <div class="panel-i" onclick="getLocation()">Activer localisation</div>
+    <div class="panel-i" onclick="openFilters()">Filtres</div>
+    <div class="panel-i" onclick="showMyProfile()">Mon profil</div>
+    <div class="panel-i" style="color:#ef4444" onclick="signOut()">Déconnexion</div>
+    <div class="panel-i" onclick="closeMenu()">Annuler</div>
+  </div>
+
+  <div class="panel" id="filtP">
+    <div class="panel-h"><button onclick="closeFilt()">✕</button><strong>Filtres</strong></div>
+    <div style="padding:20px">
+      <label style="font-weight:600">Âge</label>
+      <div style="display:flex;gap:10px;margin:8px 0 16px">
+        <input type="number" id="minA" value="18" style="width:70px;padding:10px;border:1px solid #ddd;border-radius:8px;color:#111;background:#fff">
+        <span style="align-self:center">—</span>
+        <input type="number" id="maxA" value="45" style="width:70px;padding:10px;border:1px solid #ddd;border-radius:8px;color:#111;background:#fff">
+      </div>
+      <label style="font-weight:600">Distance : <span id="dLab">50 km</span></label>
+      <input type="range" id="dist" min="5" max="100" value="50" style="width:100%;margin:8px 0 20px" oninput="document.getElementById('dLab').textContent=this.value+' km'">
+      <label style="font-weight:600">Intention</label>
+      <select id="filtIntent" style="width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;margin:8px 0 16px;color:#111;background:#fff">
+        <option value="">Toutes</option>
+        <option>Relation sérieuse</option>
+        <option>Relation court terme</option>
+        <option>Juste calin et chill</option>
+        <option>Sex friends</option>
+        <option>Partenaire de vie</option>
+      </select>
+      <button onclick="applyFilters()" style="width:100%;padding:14px;background:#8b5cf6;color:#fff;border:none;border-radius:12px">Appliquer</button>
+    </div>
+  </div>
+
+  <script>
+    const sb = window.supabase.createClient('https://riajjgwradnddmsolaoo.supabase.co','sb_publishable_bLaMridtczqPI2xOW9_a7w_eWcrtVKG');
+    let user = null, myProfile = null, profiles = [], likes = [], matches = [], convs = [];
+    const demos = [
+      {id:1,first_name:"Léa",age:28,city:"Bruxelles",looking:"relation sérieuse",height:"168 cm",interests:["Voyages","Café"],bio:"Toujours partante pour une aventure.",photo:"https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=800"},
+      {id:2,first_name:"Sophie",age:32,city:"Liège",looking:"amitié",height:"172 cm",interests:["Randonnée","Cuisine"],bio:"Fan de nature et de bonne bouffe.",photo:"https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=800"},
+      {id:3,first_name:"Emma",age:26,city:"Gand",looking:"relation court terme",height:"165 cm",interests:["Café","Art"],bio:"Amoureuse de café et d'art.",photo:"https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=800"},
+      {id:4,first_name:"Marie",age:30,city:"Namur",looking:"partenaire de vie",height:"170 cm",interests:["Yoga","Lecture"],bio:"À la recherche de connexion.",photo:"https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800"},
+      {id:5,first_name:"Julie",age:24,city:"Charleroi",looking:"juste calin et chill",height:"163 cm",interests:["Musique","Danse"],bio:"On se détend ?",photo:"https://images.unsplash.com/photo-1517841905240-472988babdf9?w=800"},
+      {id:6,first_name:"Claire",age:35,city:"Mons",looking:"relation sérieuse",height:"175 cm",interests:["Sport","Nature"],bio:"Sportive et nature.",photo:"https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=800"},
+      {id:7,first_name:"Alice",age:29,city:"Anvers",looking:"sex friends",height:"167 cm",interests:["Jeux vidéo","Cinéma"],bio:"Pas de prise de tête.",photo:"https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=800"},
+      {id:8,first_name:"Laura",age:27,city:"Bruxelles",looking:"relation court terme",height:"169 cm",interests:["Photographie","Voyages"],bio:"Toujours en mouvement.",photo:"https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=800"},
+      {id:9,first_name:"Chloé",age:31,city:"Liège",looking:"relation sérieuse",height:"171 cm",interests:["Cuisine","Animaux"],bio:"J'adore cuisiner.",photo:"https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?w=800"},
+      {id:10,first_name:"Manon",age:23,city:"Gand",looking:"juste calin et chill",height:"160 cm",interests:["Mode","Café"],bio:"Lifestyle et café.",photo:"https://images.unsplash.com/photo-1524502397800-2eeaad7c3fe5?w=800"},
+      {id:11,first_name:"Camille",age:33,city:"Namur",looking:"partenaire de vie",height:"174 cm",interests:["Randonnée","Lecture"],bio:"Cherche du sérieux.",photo:"https://images.unsplash.com/photo-1508214751196-bcfd4ca60f91?w=800"},
+      {id:12,first_name:"Sarah",age:25,city:"Charleroi",looking:"amitié",height:"166 cm",interests:["Danse","Musique"],bio:"Toujours partante.",photo:"https://images.unsplash.com/photo-1502823403499-6ccfcf4fb453?w=800"},
+      {id:13,first_name:"Inès",age:34,city:"Mons",looking:"relation sérieuse",height:"168 cm",interests:["Art","Yoga"],bio:"Créative et zen.",photo:"https://images.unsplash.com/photo-1509967419530-da38b4704bc6?w=800"},
+      {id:14,first_name:"Louise",age:22,city:"Anvers",looking:"relation court terme",height:"162 cm",interests:["Jeux vidéo","Sport"],bio:"Gamer et sportive.",photo:"https://images.unsplash.com/photo-1516726817505-f5ed825624d8?w=800"},
+      {id:15,first_name:"Nina",age:36,city:"Bruxelles",looking:"partenaire de vie",height:"170 cm",interests:["Nature","Cuisine"],bio:"Simple et authentique.",photo:"https://images.unsplash.com/photo-1489424731084-a5d8b219a5bb?w=800"},
+      {id:16,first_name:"Eva",age:28,city:"Liège",looking:"sex friends",height:"165 cm",interests:["Cinéma","Café"],bio:"On verra bien.",photo:"https://images.unsplash.com/photo-1496440737103-cd596325d314?w=800"},
+      {id:17,first_name:"Léna",age:30,city:"Gand",looking:"relation sérieuse",height:"169 cm",interests:["Voyages","Photographie"],bio:"Exploratrice.",photo:"https://images.unsplash.com/photo-1503185912284-5271ff81b9a8?w=800"},
+      {id:18,first_name:"Jade",age:26,city:"Namur",looking:"juste calin et chill",height:"164 cm",interests:["Musique","Animaux"],bio:"Chill et musique.",photo:"https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=800"},
+      {id:19,first_name:"Zoé",age:29,city:"Charleroi",looking:"relation court terme",height:"167 cm",interests:["Sport","Danse"],bio:"Énergique.",photo:"https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?w=800"},
+      {id:20,first_name:"Anaïs",age:32,city:"Mons",looking:"partenaire de vie",height:"173 cm",interests:["Lecture","Yoga"],bio:"À l'écoute.",photo:"https://images.unsplash.com/photo-1464863979621-258859e62245?w=800"}
+    ];
+
+    async function signUp() {
+      const e = document.getElementById('email').value.trim(), p = document.getElementById('password').value;
+      if (!e || p.length < 6) return alert('Email et mot de passe (min 6) requis');
+      const { data, error } = await sb.auth.signUp({ email: e, password: p });
+      if (error) return alert(error.message);
+      if (data.user) { user = data.user; document.getElementById('auth').classList.remove('active'); document.getElementById('setup').classList.add('active'); }
+    }
+    async function signIn() {
+      const e = document.getElementById('email').value.trim(), p = document.getElementById('password').value;
+      const { data, error } = await sb.auth.signInWithPassword({ email: e, password: p });
+      if (error) return alert(error.message);
+      user = data.user; checkProfile();
+    }
+    async function checkProfile() {
+      const { data } = await sb.from('users').select('*').eq('id', user.id).single();
+      if (data && data.first_name) { myProfile = data; startApp(); }
+      else { document.getElementById('auth').classList.remove('active'); document.getElementById('setup').classList.add('active'); }
+    }
+    function preview(inp) { if (inp.files[0]) { const r = new FileReader(); r.onload = e => document.getElementById('prev').src = e.target.result; r.readAsDataURL(inp.files[0]); } }
+    async function saveProfile() {
+      const fn = document.getElementById('fname').value.trim();
+      if (!fn) return alert('Prénom requis');
+      await sb.from('users').upsert({ id: user.id, first_name: fn, birth_date: document.getElementById('bdate').value || '2000-01-01', city: document.getElementById('city').value || 'Belgique', bio: document.getElementById('bio').value, is_active: true });
+      myProfile = { first_name: fn, city: document.getElementById('city').value, bio: document.getElementById('bio').value };
+      document.getElementById('setup').classList.remove('active');
+      startApp();
+    }
+    function startApp() {
+      document.getElementById('app').classList.add('active');
+      profiles = [...demos];
+      likes = demos.slice(0, 5);
+      matches = demos.slice(0, 4);
+      convs = [
+        { user: demos[0], messages: [{ text: "Salut !", me: false }, { text: "Coucou 😊", me: true }], photoAllowed: false },
+        { user: demos[1], messages: [{ text: "Comment ça va ?", me: false }], photoAllowed: true },
+        { user: demos[2], messages: [], photoAllowed: false },
+        { user: demos[3], messages: [{ text: "On se voit ?", me: true }, { text: "Avec plaisir !", me: false }], photoAllowed: false }
+      ];
+      requestNotifPermission();
+      show();
+    }
+    function show() {
+      if (!profiles.length) { document.getElementById('pinfo').innerHTML = '<p style="text-align:center;padding:40px">Plus de profils</p>'; return; }
+      const p = profiles[0];
+      document.getElementById('pphoto').src = p.photo;
+      document.getElementById('pinfo').innerHTML = `
+        <h1>${p.first_name}, ${p.age}</h1>
+        <div class="row">♡ ${p.looking || 'Non précisé'}</div>
+        <div class="row">📍 ${p.city}${p.distance ? ' · ' + p.distance + ' km' : ''}</div>
+        <div class="row">👤 ${p.height || ''}</div>
+        <div class="tags">${(p.interests||[]).map(i=>`<span class="tag">${i}</span>`).join('')}</div>
+        <p style="color:#444;margin-top:8px">${p.bio || ''}</p>`;
+      initSwipe();
+    }
+
+    function initSwipe() {
+      const card = document.getElementById('s-disc');
+      let startX = 0, currentX = 0, dragging = false;
+      const photo = document.getElementById('pphoto');
+
+      const onStart = e => {
+        startX = e.touches ? e.touches[0].clientX : e.clientX;
+        dragging = true;
+        photo.style.transition = 'none';
+      };
+      const onMove = e => {
+        if (!dragging) return;
+        currentX = (e.touches ? e.touches[0].clientX : e.clientX) - startX;
+        photo.style.transform = `translateX(${currentX}px) rotate(${currentX * 0.05}deg)`;
+        photo.style.opacity = 1 - Math.abs(currentX) / 400;
+      };
+      const onEnd = () => {
+        if (!dragging) return;
+        dragging = false;
+        photo.style.transition = 'transform .3s, opacity .3s';
+        if (currentX > 100) { like(); }
+        else if (currentX < -100) { pass(); }
+        else { photo.style.transform = ''; photo.style.opacity = 1; }
+        currentX = 0;
+      };
+
+      card.ontouchstart = onStart;
+      card.ontouchmove = onMove;
+      card.ontouchend = onEnd;
+      card.onmousedown = onStart;
+      card.onmousemove = onMove;
+      card.onmouseup = onEnd;
+      card.onmouseleave = onEnd;
+    }
+
+    function pass() { if (profiles.length) profiles.shift(); show(); }
+    function like() {
+      if (!profiles.length) return;
+      const p = profiles.shift();
+      if (!p) return;
+      saveLike(p.id);
+      notify('♥ Like envoyé', 'Tu as liké ' + p.first_name);
+      if (Math.random() < 0.35) {
+        matches.push(p);
+        convs.push({ user: p, messages: [], photoAllowed: false });
+        saveMatch(p.id);
+        notify('✨ Match !', 'Tu as matché avec ' + p.first_name, p.photo);
+      }
+      show();
+    }
+
+    function sendM(id) {
+      const t = document.getElementById('mi').value.trim();
+      if (!t) return;
+      const conv = convs.find(c => c.user.id == id);
+      if (t.startsWith('/photo') && !conv.photoAllowed) {
+        toast('Demande d\'autorisation requise');
+        return;
+      }
+      if (t.startsWith('/photo') && conv.photoAllowed) {
+        conv.messages.push({ type: 'photo', me: true, url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400' });
+      } else {
+        conv.messages.push({ text: t, me: true });
+      }
+      document.getElementById('mi').value = '';
+      chat(id);
+      notify('💬 Message envoyé', 'À ' + conv.user.first_name);
+    }
+
+    function notify(title, body, icon) {
+      toast(title);
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body, icon });
+      }
+    }
+
+    function requestNotifPermission() {
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+    }
+
+    async function saveLike(targetId) {
+      if (!user || user.id === 'test-user') return;
+      await sb.from('likes').insert({ from_user: user.id, to_user: targetId });
+    }
+
+    async function saveMatch(targetId) {
+      if (!user || user.id === 'test-user') return;
+      await sb.from('matches').insert({ user1: user.id, user2: targetId });
+    }
+
+    async function loadInteractions() {
+      if (!user || user.id === 'test-user') return;
+      const { data: likeData } = await sb.from('likes').select('to_user').eq('from_user', user.id);
+      const { data: matchData } = await sb.from('matches').select('*').or(`user1.eq.${user.id},user2.eq.${user.id}`);
+      // Restaure les états si besoin
+    }
+    let map = null, mapEnabled = true;
+    const mapEncounters = [
+      { name: "Léa", age: 28, lat: 50.8503, lng: 4.3517, place: "Bruxelles", photo: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200" },
+      { name: "Sophie", age: 32, lat: 50.6326, lng: 5.5797, place: "Liège", photo: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=200" },
+      { name: "Emma", age: 26, lat: 51.0543, lng: 3.7174, place: "Gand", photo: "https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=200" },
+      { name: "Marie", age: 30, lat: 50.4674, lng: 4.8718, place: "Namur", photo: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200" },
+      { name: "Julie", age: 24, lat: 50.4108, lng: 4.4446, place: "Charleroi", photo: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200" }
+    ];
+
+    function initMap() {
+      if (map) return;
+      map = L.map('map').setView([50.5, 4.5], 7);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+      }).addTo(map);
+      mapEncounters.forEach(e => {
+        L.marker([e.lat, e.lng]).addTo(map)
+          .bindPopup(`
+            <div style="text-align:center;min-width:120px">
+              <img src="${e.photo}" style="width:80px;height:80px;border-radius:50%;object-fit:cover;margin-bottom:6px">
+              <div style="font-weight:700">${e.name}, ${e.age}</div>
+              <div style="font-size:13px;color:#666">${e.place}</div>
+            </div>
+          `);
+      });
+    }
+
+    function toggleMap() {
+      mapEnabled = document.getElementById('mapToggle').checked;
+      const mapEl = document.getElementById('map');
+      if (!mapEnabled) {
+        mapEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#888">Carte désactivée</div>';
+        map = null;
+      } else {
+        mapEl.innerHTML = '';
+        setTimeout(initMap, 100);
+      }
+      toast(mapEnabled ? 'Carte activée' : 'Carte désactivée');
+    }
+
+    function renderMap() {
+      if (mapEnabled) setTimeout(initMap, 100);
+    }
+
+    let isAdmin = false;
+
+    function toggleDark() {
+      closeMenu();
+      document.body.classList.toggle('dark');
+      toast(document.body.classList.contains('dark') ? 'Mode sombre activé' : 'Mode clair activé');
+    }
+    function toggleAdmin() {
+      closeMenu();
+      isAdmin = !isAdmin;
+      toast(isAdmin ? 'Mode admin activé' : 'Mode admin désactivé');
+      if (isAdmin) showAdminPanel();
+    }
+
+    function showAllMessages() {
+      const c = document.getElementById('s-msg');
+      if (!convs.length) {
+        c.innerHTML = `<div class="header" style="display:flex;justify-content:space-between"><button onclick="showAdminPanel()" style="background:none;border:none;color:#8b5cf6">Retour</button><strong>Messages</strong><span></span></div><p style="text-align:center;padding:40px;color:#888">Aucune conversation</p>`;
+        return;
+      }
+      c.innerHTML = `
+        <div class="header" style="display:flex;justify-content:space-between">
+          <button onclick="showAdminPanel()" style="background:none;border:none;color:#8b5cf6">Retour</button>
+          <strong>Messages</strong>
+          <span></span>
+        </div>
+        <div style="flex:1;overflow-y:auto">
+          ${convs.map((conv, i) => `
+            <div class="item" onclick="readConv(${i})">
+              <img src="${conv.user.photo}" style="width:40px;height:40px;border-radius:50%;object-fit:cover;margin-right:12px">
+              <div style="flex:1">
+                <strong>${conv.user.first_name}</strong>
+                <div style="font-size:13px;color:#666">${conv.messages.length} message(s)</div>
+              </div>
+              <span>›</span>
+            </div>
+          `).join('')}
+        </div>`;
+    }
+
+    function readConv(i) {
+      const conv = convs[i];
+      const c = document.getElementById('s-msg');
+      c.innerHTML = `
+        <div class="header" style="display:flex;justify-content:space-between">
+          <button onclick="showAllMessages()" style="background:none;border:none;color:#8b5cf6">Retour</button>
+          <strong>${conv.user.first_name}</strong>
+          <span></span>
+        </div>
+        <div style="flex:1;overflow-y:auto;padding:16px;background:#fafafa">
+          ${conv.messages.length ? conv.messages.map(m => `
+            <div style="margin:8px 0;text-align:${m.me?'right':'left'}">
+              <span style="background:${m.me?'#8b5cf6':'#e5e5e5'};color:${m.me?'white':'#111'};padding:8px 12px;border-radius:16px;display:inline-block;max-width:70%">${m.text}</span>
+            </div>
+          `).join('') : '<p style="text-align:center;color:#888;margin-top:40px">Aucun message</p>'}
+        </div>`;
+    }
+
+    function showAdminPanel() {
+      document.querySelectorAll('#app > .screen').forEach(x => x.style.display = 'none');
+      const c = document.getElementById('s-msg');
+      c.style.display = 'flex';
+      c.style.flexDirection = 'column';
+      c.innerHTML = `
+        <div class="header" style="display:flex;justify-content:space-between">
+          <button onclick="go('disc', document.querySelector('.nav button'))" style="background:none;border:none;color:#8b5cf6">Retour</button>
+          <strong>Admin</strong>
+          <span></span>
+        </div>
+        <div style="padding:16px;flex:1;overflow-y:auto">
+          <div style="background:#fef3c7;padding:12px;border-radius:8px;margin-bottom:16px">Mode administrateur actif</div>
+          <div class="item" onclick="showAllMessages()"><div style="flex:1"><strong>Lire les messages</strong><div style="font-size:13px;color:#666">${convs.length} conversation(s)</div></div><span>›</span></div>
+          <div class="item" onclick="toast('Utilisateurs: 3 démo')"><div style="flex:1"><strong>Utilisateurs</strong><div style="font-size:13px;color:#666">Gérer les comptes</div></div><span>›</span></div>
+          <div class="item" onclick="toast('Signalements: 0')"><div style="flex:1"><strong>Signalements</strong><div style="font-size:13px;color:#666">Modérer le contenu</div></div><span>›</span></div>
+          <div class="item" onclick="profiles = [...demos]; show(); toast('Profils réinitialisés')"><div style="flex:1"><strong>Réinitialiser profils</strong><div style="font-size:13px;color:#666">Remettre les profils démo</div></div><span>›</span></div>
+          <div class="item" onclick="likes=[];matches=[];convs=[];toast('Données effacées')"><div style="flex:1"><strong>Effacer likes/matches</strong><div style="font-size:13px;color:#666">Remettre à zéro</div></div><span>›</span></div>
+        </div>`;
+    }
+
+    function go(s, btn) {
+      document.querySelectorAll('#app > .screen').forEach(x => x.style.display = 'none');
+      document.querySelectorAll('.nav button').forEach(x => x.classList.remove('active'));
+      document.getElementById('s-' + s).style.display = 'flex'; btn.classList.add('active');
+      if (s === 'map') renderMap();
+      if (s === 'likes') document.getElementById('likesC').innerHTML = likes.map(p => `<div class="item"><img src="${p.photo}" class="blur"><div class="blur"><strong>•••••</strong></div></div>`).join('') || '<p style="text-align:center;padding:40px;color:#888">Aucun like</p>';
+      if (s === 'match') document.getElementById('matchC').innerHTML = matches.map(p => `<div class="item" onclick="chat(${p.id})"><img src="${p.photo}"><strong>${p.first_name}</strong></div>`).join('') || '<p style="text-align:center;padding:40px;color:#888">Aucun match</p>';
+      if (s === 'msg') document.getElementById('msgC').innerHTML = convs.map(c => `<div class="item" onclick="chat(${c.user.id})"><img src="${c.user.photo}"><strong>${c.user.first_name}</strong></div>`).join('') || '<p style="text-align:center;padding:40px;color:#888">Messages après un match</p>';
+    }
+    function chat(id) {
+      const c = convs.find(x => x.user.id == id); if (!c) return;
+      document.getElementById('msgC').innerHTML = `
+        <div style="padding:12px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center">
+          <div><button onclick="go('msg',document.querySelector('.nav button:nth-child(4)'))" style="background:none;border:none;font-size:20px">←</button> <strong>${c.user.first_name}</strong></div>
+          <button onclick="requestPhoto(${id})" style="background:none;border:none;font-size:18px" title="Demander photo">📷</button>
+        </div>
+        <div style="padding:12px;flex:1;overflow-y:auto" id="chatArea">${c.messages.map(m => renderMsg(m)).join('')}</div>
+        <div style="display:flex;padding:10px;gap:8px;border-top:1px solid #eee">
+          <button onclick="sendPhotoFile(${id})" style="background:none;border:none;font-size:20px;padding:0 8px">📷</button>
+          <input id="mi" style="flex:1;padding:10px;border:1px solid #ddd;border-radius:20px;color:#111" placeholder="Message..." onkeypress="if(event.key==='Enter')sendM(${id})">
+          <button onclick="sendM(${id})" style="background:linear-gradient(135deg,#8b5cf6,#ec4899);color:#fff;border:none;border-radius:20px;padding:10px 18px;font-weight:600;box-shadow:0 4px 12px rgba(139,92,246,.4)">Envoyé</button>
+        </div>`;
+    }
+
+    function renderMsg(m) {
+      if (m.type === 'photo_request') {
+        return `<div style="margin:8px 0;text-align:${m.me?'right':'left'}"><div style="background:#fef3c7;padding:10px 14px;border-radius:12px;display:inline-block;max-width:80%"><div style="font-size:13px;color:#92400e">📷 Demande de photo</div>${!m.me && !m.responded ? `<button onclick="approvePhoto(${m.convId})" style="margin-top:6px;padding:6px 12px;background:#8b5cf6;color:white;border:none;border-radius:8px;font-size:13px">Autoriser</button>` : ''}${m.responded ? '<div style="font-size:12px;color:#666;margin-top:4px">'+(m.approved?'Autorisé':'Refusé')+'</div>' : ''}</div></div>`;
+      }
+      if (m.type === 'photo') {
+        return `<div style="margin:8px 0;text-align:${m.me?'right':'left'}"><img src="${m.url}" style="max-width:200px;border-radius:12px"></div>`;
+      }
+      return `<div style="text-align:${m.me?'right':'left'};margin:6px 0"><span style="background:${m.me?'#8b5cf6':'#eee'};color:${m.me?'#fff':'#111'};padding:8px 12px;border-radius:16px;display:inline-block">${m.text}</span></div>`;
+    }
+
+    function requestPhoto(id) {
+      const conv = convs.find(c => c.user.id == id);
+      if (!conv) return;
+      conv.messages.push({ type: 'photo_request', me: true, convId: id, responded: false });
+      chat(id);
+      toast('Demande envoyée');
+    }
+
+    function sendPhotoFile(id) {
+      const conv = convs.find(c => c.user.id == id);
+      if (!conv || !conv.photoAllowed) {
+        toast('Autorisation requise');
+        return;
+      }
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        toast('Envoi en cours...');
+        const fileName = 'chat/' + Date.now() + '_' + file.name;
+        const { error } = await sb.storage.from('photos').upload(fileName, file);
+        if (error) {
+          // Fallback : preview local
+          const reader = new FileReader();
+          reader.onload = ev => {
+            conv.messages.push({ type: 'photo', me: true, url: ev.target.result });
+            chat(id);
+            toast('Photo envoyée (local)');
+          };
+          reader.readAsDataURL(file);
+          return;
+        }
+        const { data } = sb.storage.from('photos').getPublicUrl(fileName);
+        conv.messages.push({ type: 'photo', me: true, url: data.publicUrl });
+        chat(id);
+        toast('Photo envoyée');
+      };
+      input.click();
+    }
+
+    function approvePhoto(id) {
+      const conv = convs.find(c => c.user.id == id);
+      if (!conv) return;
+      const req = conv.messages.find(m => m.type === 'photo_request' && !m.responded);
+      if (req) { req.responded = true; req.approved = true; }
+      conv.photoAllowed = true;
+      chat(id);
+      toast('Photo autorisée');
+    }
+    function openMenu() { document.getElementById('menuP').style.display = 'flex'; }
+    function closeMenu() { document.getElementById('menuP').style.display = 'none'; }
+    function openFilters() { closeMenu(); document.getElementById('filtP').style.display = 'flex'; }
+    function closeFilt() { document.getElementById('filtP').style.display = 'none'; }
+    function applyFilters() {
+      const minAge = parseInt(document.getElementById('minA').value) || 18;
+      const maxAge = parseInt(document.getElementById('maxA').value) || 99;
+      const maxDist = parseInt(document.getElementById('dist').value) || 100;
+      const intent = document.getElementById('filtIntent')?.value || '';
+      
+      profiles = demos.filter(p => {
+        if (p.age < minAge || p.age > maxAge) return false;
+        if (p.distance && p.distance > maxDist) return false;
+        if (intent && p.looking && !p.looking.toLowerCase().includes(intent.toLowerCase())) return false;
+        return true;
+      });
+      
+      closeFilt();
+      toast(profiles.length + ' profil(s) trouvé(s)');
+      show();
+    }
+    function showMyProfile() {
+      closeMenu();
+      document.querySelectorAll('#app > .screen').forEach(x => x.style.display = 'none');
+      document.querySelectorAll('.nav button').forEach(x => x.classList.remove('active'));
+      const c = document.getElementById('s-msg');
+      c.style.display = 'flex';
+      c.style.flexDirection = 'column';
+      const p = myProfile || {};
+      c.innerHTML = `
+        <div class="header" style="display:flex;justify-content:space-between">
+          <button onclick="go('disc', document.querySelector('.nav button'))" style="background:none;border:none;color:#8b5cf6;font-size:16px">Retour</button>
+          <strong>Mon profil</strong>
+          <span style="width:50px"></span>
+        </div>
+        <div style="flex:1;overflow-y:auto">
+          <div style="padding:24px;text-align:center;border-bottom:1px solid #eee">
+            <div style="width:80px;height:80px;border-radius:50%;background:#8b5cf6;margin:0 auto;display:flex;align-items:center;justify-content:center;font-size:32px;color:white">${(p.first_name||'?')[0]}</div>
+          </div>
+          <div class="item" onclick="editF('first_name','Prénom')"><div style="flex:1"><div style="font-size:13px;color:#888">Prénom</div><div id="pf-first_name">${p.first_name||'-'}</div></div><span>›</span></div>
+          <div class="item" onclick="editF('city','Ville')"><div style="flex:1"><div style="font-size:13px;color:#888">Ville</div><div id="pf-city">${p.city||'-'}</div></div><span>›</span></div>
+          <div class="item" onclick="editF('bio','Bio')"><div style="flex:1"><div style="font-size:13px;color:#888">Bio</div><div id="pf-bio">${p.bio||'Ajouter'}</div></div><span>›</span></div>
+          <div class="item" onclick="editHeight()"><div style="flex:1"><div style="font-size:13px;color:#888">Taille</div><div id="pf-height">170 cm</div></div><span>›</span></div>
+          <div class="item" onclick="editS('looking',['Relation sérieuse','Relation court terme','Juste calin et chill','Sex friends','Partenaire de vie'])"><div style="flex:1"><div style="font-size:13px;color:#888">Intention</div><div id="pf-looking">Relation sérieuse</div></div><span>›</span></div>
+          <div class="item" onclick="editS('smoke',['Jamais','Un peu','Beaucoup'])"><div style="flex:1"><div style="font-size:13px;color:#888">Tabac</div><div id="pf-smoke">Jamais</div></div><span>›</span></div>
+          <div class="item" onclick="editS('drink',['Jamais','Un peu','Beaucoup'])"><div style="flex:1"><div style="font-size:13px;color:#888">Boisson</div><div id="pf-drink">Jamais</div></div><span>›</span></div>
+          <div class="item" onclick="editS('kids',['Sans','Avec','Veux pas dire'])"><div style="flex:1"><div style="font-size:13px;color:#888">Enfants</div><div id="pf-kids">Sans</div></div><span>›</span></div>
+          <div style="padding:16px;font-weight:700">Intérêts</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 20px" id="ints">
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Sport</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Musique</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Voyages</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Cuisine</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Cinéma</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Lecture</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Jeux vidéo</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Randonnée</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Photographie</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Danse</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Animaux</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Art</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Yoga</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Mode</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Nature</span>
+            <span class="tag" onclick="this.classList.toggle('on')" style="cursor:pointer">Café</span>
+          </div>
+        </div>`;
+    }
+    function editF(f, t) {
+      const el = document.getElementById('pf-' + f);
+      const v = prompt(t, el.textContent === '-' ? '' : el.textContent);
+      if (v !== null) { 
+        el.textContent = v || '-'; 
+        if (myProfile) myProfile[f] = v;
+        saveProfileField(f, v);
+      }
+    }
+    async function saveProfileField(field, value) {
+      if (!user) return;
+      const update = {};
+      update[field] = value;
+      await sb.from('users').update(update).eq('id', user.id);
+    }
+    function editHeight() {
+      const heights = [];
+      for (let h = 100; h <= 220; h++) heights.push(h + ' cm');
+      editS('height', heights);
+    }
+    function editS(f, opts) {
+      const el = document.getElementById('pf-' + f);
+      const sel = document.createElement('select');
+      sel.style.cssText = 'width:100%;padding:12px;font-size:16px;border:1px solid #ddd;border-radius:8px;margin:10px 0';
+      opts.forEach(o => {
+        const opt = document.createElement('option');
+        opt.value = o; opt.textContent = o;
+        if (o === el.textContent) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px';
+      const box = document.createElement('div');
+      box.style.cssText = 'background:white;border-radius:12px;padding:20px;width:100%;max-width:300px';
+      const titles = { looking: 'Intention', smoke: 'Tabac', drink: 'Boisson', kids: 'Enfants', height: 'Taille' };
+      box.innerHTML = `<div style="font-weight:600;margin-bottom:10px">${titles[f] || f}</div>`;
+      box.appendChild(sel);
+      const btn = document.createElement('button');
+      btn.textContent = 'OK';
+      btn.style.cssText = 'width:100%;padding:12px;background:#8b5cf6;color:white;border:none;border-radius:8px;margin-top:10px;font-weight:600';
+      btn.onclick = () => { 
+        el.textContent = sel.value; 
+        if (myProfile) myProfile[f] = sel.value;
+        saveProfileField(f, sel.value);
+        wrap.remove(); 
+      };
+      box.appendChild(btn);
+      wrap.appendChild(box);
+      wrap.onclick = e => { if (e.target === wrap) wrap.remove(); };
+      document.body.appendChild(wrap);
+    }
+    async function signOut() { await sb.auth.signOut(); location.reload(); }
+    function toast(m) {
+      const t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = m;
+      t.style.display = 'block';
+      setTimeout(() => t.style.display = 'none', 1600);
+    }
+    function getLocation() {
+      if (!navigator.geolocation) return toast('Géolocalisation non supportée');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          userLat = pos.coords.latitude;
+          userLng = pos.coords.longitude;
+          toast('Position activée');
+          // Simule des distances pour les profils
+          profiles.forEach(p => p.distance = Math.floor(Math.random() * 50) + 1);
+          show();
+        },
+        () => toast('Autorisation refusée'),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+    let userLat = null, userLng = null;
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+    sb.auth.getSession().then(({ data }) => {
+      // Mode test : accès direct
+      user = { id: 'test-user' };
+      myProfile = { first_name: 'Test', city: 'Bruxelles', bio: 'Profil de test' };
+      startApp();
+    });
+  </script>
+</body>
+</html>
