@@ -105,7 +105,6 @@
     <div class="nav">
       <button class="active" onclick="go('disc',this)"><span class="ic">🔥</span>Découvrir</button>
       <button onclick="go('likes',this)"><span class="ic">♥</span>Likes</button>
-      <button onclick="go('match',this)"><span class="ic">✨</span>Matches</button>
       <button onclick="go('msg',this)"><span class="ic">💬</span>Messages</button>
       <button onclick="go('map',this)"><span class="ic">🗺️</span>Carte</button>
     </div>
@@ -455,7 +454,7 @@
       if (s === 'map') renderMap();
       if (s === 'likes') document.getElementById('likesC').innerHTML = likes.map(p => `<div class="item"><img src="${p.photo}" class="blur"><div class="blur"><strong>•••••</strong></div></div>`).join('') || '<p style="text-align:center;padding:40px;color:#888">Aucun like</p>';
       if (s === 'match') document.getElementById('matchC').innerHTML = matches.map(p => `<div class="item" onclick="chat(${p.id})"><img src="${p.photo}"><strong>${p.first_name}</strong></div>`).join('') || '<p style="text-align:center;padding:40px;color:#888">Aucun match</p>';
-      if (s === 'msg') document.getElementById('msgC').innerHTML = convs.map(c => `<div class="item" onclick="chat(${c.user.id})"><img src="${c.user.photo}"><strong>${c.user.first_name}</strong></div>`).join('') || '<p style="text-align:center;padding:40px;color:#888">Messages après un match</p>';
+      if (s === 'msg') document.getElementById('msgC').innerHTML = convs.map(c => `<div class="item" onclick="chat(${c.user.id})"><img src="${c.user.photo}"><div style="flex:1"><strong>${c.user.first_name}</strong><div style="font-size:13px;color:#888">${c.messages.length ? c.messages[c.messages.length-1].text || 'Photo' : 'Nouveau match'}</div></div></div>`).join('') || '<p style="text-align:center;padding:40px;color:#888">Aucun match</p>';
     }
     function chat(id) {
       const c = convs.find(x => x.user.id == id); if (!c) return;
